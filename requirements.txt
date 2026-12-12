@@ -1,0 +1,6 @@
+langchain==1.6.0
+langchain-ollama==1.2.0
+langchain-qdrant==1.2.0
+langchain-text-splitters==1.2.0
+qdrant-client==1.15.1
+python-dotenv
