@@ -1,0 +1,169 @@
+[
+	{
+		"sku": "SOF-001",
+		"name": "Oslo 3-Seater Sofa",
+		"category": "sofas",
+		"price_ils": 4290,
+		"stock": 6,
+		"colors": [
+			"grey",
+			"navy",
+			"beige"
+		],
+		"materials": "Fabric upholstery, solid pine frame",
+		"dimensions_cm": "210 x 90 x 85",
+		"description": "A comfortable three-seat sofa with deep cushions and removable covers."
+	},
+	{
+		"sku": "SOF-002",
+		"name": "Milano Leather Corner Sofa",
+		"category": "sofas",
+		"price_ils": 8990,
+		"stock": 2,
+		"colors": [
+			"brown",
+			"black"
+		],
+		"materials": "Genuine leather, hardwood frame",
+		"dimensions_cm": "280 x 200 x 88",
+		"description": "A large L-shaped corner sofa in genuine leather that seats five."
+	},
+	{
+		"sku": "SOF-003",
+		"name": "Nova Sofa Bed",
+		"category": "sofas",
+		"price_ils": 3490,
+		"stock": 0,
+		"colors": [
+			"grey",
+			"green"
+		],
+		"materials": "Fabric upholstery, metal fold-out mechanism",
+		"dimensions_cm": "200 x 95 x 85 (bed: 140 x 195)",
+		"description": "A sofa that opens into a double bed, good for guest rooms."
+	},
+	{
+		"sku": "TBL-001",
+		"name": "Haifa Oak Dining Table",
+		"category": "dining",
+		"price_ils": 3890,
+		"stock": 4,
+		"colors": [
+			"natural oak"
+		],
+		"materials": "Solid oak",
+		"dimensions_cm": "180 x 90 x 75",
+		"description": "A solid oak dining table that seats six people."
+	},
+	{
+		"sku": "CHR-001",
+		"name": "Jaffa Dining Chair",
+		"category": "dining",
+		"price_ils": 450,
+		"stock": 30,
+		"colors": [
+			"oak",
+			"black"
+		],
+		"materials": "Solid oak, fabric seat",
+		"dimensions_cm": "45 x 52 x 82",
+		"description": "A simple, sturdy dining chair that matches the Haifa table."
+	},
+	{
+		"sku": "TBL-002",
+		"name": "Eilat Round Coffee Table",
+		"category": "living room",
+		"price_ils": 890,
+		"stock": 12,
+		"colors": [
+			"walnut",
+			"white"
+		],
+		"materials": "Walnut veneer, metal legs",
+		"dimensions_cm": "80 (diameter) x 45",
+		"description": "A round coffee table with a lower storage shelf."
+	},
+	{
+		"sku": "CHR-002",
+		"name": "Relax Recliner Armchair",
+		"category": "living room",
+		"price_ils": 2790,
+		"stock": 3,
+		"colors": [
+			"brown",
+			"grey"
+		],
+		"materials": "Faux leather, manual recliner mechanism",
+		"dimensions_cm": "85 x 90 x 100",
+		"description": "A reclining armchair with a footrest."
+	},
+	{
+		"sku": "SHL-001",
+		"name": "Negev Bookshelf",
+		"category": "living room",
+		"price_ils": 690,
+		"stock": 15,
+		"colors": [
+			"white",
+			"oak"
+		],
+		"materials": "Engineered wood",
+		"dimensions_cm": "80 x 30 x 180",
+		"description": "A five-shelf bookshelf."
+	},
+	{
+		"sku": "BED-001",
+		"name": "Galil Queen Bed Frame",
+		"category": "bedroom",
+		"price_ils": 3290,
+		"stock": 5,
+		"colors": [
+			"natural oak",
+			"white"
+		],
+		"materials": "Solid oak, slatted base",
+		"dimensions_cm": "for 160 x 200 mattress",
+		"description": "A queen-size oak bed frame with a padded headboard."
+	},
+	{
+		"sku": "BED-002",
+		"name": "Dream Memory Foam Mattress (Queen)",
+		"category": "bedroom",
+		"price_ils": 2490,
+		"stock": 8,
+		"colors": [
+			"white"
+		],
+		"materials": "Memory foam, removable washable cover",
+		"dimensions_cm": "160 x 200 x 25",
+		"description": "A medium-firm memory foam mattress."
+	},
+	{
+		"sku": "WRD-001",
+		"name": "Carmel 3-Door Wardrobe",
+		"category": "bedroom",
+		"price_ils": 2990,
+		"stock": 4,
+		"colors": [
+			"white",
+			"oak"
+		],
+		"materials": "Engineered wood, mirror door",
+		"dimensions_cm": "150 x 60 x 210",
+		"description": "A three-door wardrobe with one mirror door and an internal drawer."
+	},
+	{
+		"sku": "DSK-001",
+		"name": "Focus Home Office Desk",
+		"category": "office",
+		"price_ils": 1190,
+		"stock": 9,
+		"colors": [
+			"white",
+			"black"
+		],
+		"materials": "Engineered wood, steel legs",
+		"dimensions_cm": "120 x 60 x 75",
+		"description": "A home office desk with cable management and two drawers."
+	}
+]
