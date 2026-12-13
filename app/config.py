@@ -17,4 +17,4 @@ QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "furniture_docs")
 
 # Chunks scoring below this cosine similarity are treated as "not relevant".
-SCORE_THRESHOLD = float(os.getenv("SCORE_THRESHOLD", "0.6"))
+SCORE_THRESHOLD = float(os.getenv("SCORE_THRESHOLD", "0.62"))
