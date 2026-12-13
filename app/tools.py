@@ -2,9 +2,10 @@
 
 import json
 
+import httpx
 from langchain.tools import tool
 
-from app import db
+from app import config, db
 
 
 @tool
@@ -23,3 +24,23 @@ def check_inventory(product: str) -> str:
         ],
         ensure_ascii=False,
     )
+
+
+
+@tool
+def convert_price(amount_ils: float, currency: str) -> str:
+    """Convert an amount in Israeli shekels (₪, ILS) to another currency at today's exchange rate.
+    Use this when a customer asks for a price in dollars, euros or another currency.
+    `currency` is a 3-letter code such as "USD", "EUR" or "GBP"."""
+    code = currency.strip().upper()
+    if len(code) != 3 or not code.isalpha():
+        return f"'{currency}' is not a 3-letter currency code like USD or EUR."
+    try:
+        response = httpx.get(f"{config.FRANKFURTER_URL}/v2/rate/ils/{code.lower()}", timeout=10)
+    except httpx.HTTPError:
+        return "The exchange-rate service can't be reached right now, so give the price in ₪ only."
+    if response.status_code != 200:
+        return f"No exchange rate found for '{code}'. It may not be a supported currency."
+    data = response.json()  # e.g. {"date": "2026-12-13", "base": "ILS", "quote": "USD", "rate": 0.30194}
+    converted = amount_ils * data["rate"]
+    return f"₪{amount_ils:,.2f} is about {converted:,.2f} {code} (rate {data['rate']}, {data['date']})."

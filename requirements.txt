@@ -4,3 +4,4 @@ langchain-qdrant==1.2.0
 langchain-text-splitters==1.2.0
 qdrant-client==1.15.1
 python-dotenv
+httpx
