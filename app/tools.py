@@ -7,6 +7,8 @@ from langchain.tools import tool
 
 from app import config, db
 
+from app.schemas import OrderItem, OrderRequest
+
 
 @tool
 def check_inventory(product: str) -> str:
@@ -44,3 +46,19 @@ def convert_price(amount_ils: float, currency: str) -> str:
     data = response.json()  # e.g. {"date": "2026-12-13", "base": "ILS", "quote": "USD", "rate": 0.30194}
     converted = amount_ils * data["rate"]
     return f"₪{amount_ils:,.2f} is about {converted:,.2f} {code} (rate {data['rate']}, {data['date']})."
+
+
+
+@tool(args_schema=OrderRequest)
+def place_order(customer_name: str, phone: str, address: str, items: list[OrderItem]) -> str:
+    """Place an order and reserve the stock. Only call this after the customer has confirmed the
+    products and quantities and has given their name, phone number and delivery address.
+    Use check_inventory first to get the SKUs."""
+    try:
+        order = db.create_order(customer_name, phone, address, items)
+    except ValueError as error:
+        return f"The order was NOT placed: {error}"
+    return json.dumps(
+        {**order, "note": "Delivery and assembly fees are confirmed by our staff when they call the customer."},
+        ensure_ascii=False,
+    )
