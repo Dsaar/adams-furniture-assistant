@@ -24,3 +24,8 @@ DB_FILE = Path(os.getenv("DB_FILE", BASE_DIR / "data" / "store.db"))
 
 # Frankfurter: free exchange-rate API, no key needed (https://frankfurter.dev).
 FRANKFURTER_URL = os.getenv("FRANKFURTER_URL", "https://api.frankfurter.dev")
+
+
+# Telegram: the bot's token (from @BotFather) and the chat where staff get orders and questions.
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+STAFF_CHAT_ID = os.getenv("STAFF_CHAT_ID", "")
