@@ -34,8 +34,8 @@ PROMPT = ChatPromptTemplate.from_messages([
 ])
 
 # LCEL chain: prompt -> LLM constrained to the GroundedAnswer JSON schema.
-llm = ChatOllama(model=config.LLM_MODEL, base_url=config.OLLAMA_BASE_URL, temperature=0)
-chain = PROMPT | llm.with_structured_output(GroundedAnswer)
+# num_predict caps the reply length, so the model can't get stuck generating forever.
+llm = ChatOllama(model=config.LLM_MODEL, base_url=config.OLLAMA_BASE_URL, temperature=0, num_predict=512)
 
 
 def format_context(results: list) -> str:

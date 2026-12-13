@@ -1,6 +1,7 @@
 """SQLite database for live store data: product prices, stock and orders."""
 
 import json
+import re
 import sqlite3
 from contextlib import contextmanager
 
@@ -44,14 +45,23 @@ def init_db() -> int:
 
 
 def find_products(query: str) -> list[dict]:
-    """Find products by exact SKU, or by part of their name or category (case-insensitive)."""
-    q = query.strip()
+    """Find the products whose SKU, name and category match the most words of the query.
+    Word order and plurals don't matter, so "oslo sofas" finds "Oslo 3-Seater Sofa".
+    An empty query returns every product."""
+    # Drop one-letter words, and a trailing "s" so "chairs" also matches "Chair".
+    words = [w.removesuffix("s") if len(w) > 3 else w for w in re.findall(r"[a-z0-9]{2,}", query.lower())]
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT * FROM products WHERE sku = ? COLLATE NOCASE OR name LIKE ? OR category LIKE ? ORDER BY sku",
-            (q, f"%{q}%", f"%{q}%"),
-        ).fetchall()
-    return [{**dict(row), "colors": json.loads(row["colors"])} for row in rows]
+        rows = conn.execute("SELECT * FROM products ORDER BY sku").fetchall()
+
+    def score(row) -> int:
+        # Compare whole words, so "the" doesn't match inside "leather".
+        product_words = re.findall(r"[a-z0-9]+", f"{row['sku']} {row['name']} {row['category']}".lower())
+        return sum(any(pw.startswith(w) for pw in product_words) for w in words)
+
+    best = max((score(row) for row in rows), default=0)
+    if words and best == 0:
+        return []
+    return [{**dict(row), "colors": json.loads(row["colors"])} for row in rows if score(row) == best]
 
 
 def create_order(customer_name: str, phone: str, address: str, items: list) -> dict:

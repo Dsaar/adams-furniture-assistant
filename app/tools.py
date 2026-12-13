@@ -1,56 +1,101 @@
 """Tools the agent can call."""
 
 import json
+import re
 
 import httpx
-from langchain.tools import tool
+from langchain.tools import ToolRuntime, tool
+from langchain_core.messages import HumanMessage
 
-from app import config, db, notify
+from app import answer, config, db, notify
 from app.schemas import OrderItem, OrderRequest
+
+# A customer message that starts with one of these counts as a "yes" to placing the order.
+YES = re.compile(r"^\W*(yes|yeah|yep|sure|ok|okay|confirm|correct|go ahead|please do|כן)\b", re.IGNORECASE)
 
 
 @tool
-def check_inventory(product: str) -> str:
+def search_store_knowledge(question: str) -> str:
+    """Answer a question from the store's documents: opening hours, showrooms, delivery, assembly,
+    returns, warranty, payment, product care, and product details such as materials, colors and
+    dimensions. Prices and stock are NOT here: use check_inventory for those.
+    Returns JSON with `answer`, `sources` and `answered`. If `answered` is false, the store's
+    documents don't cover the question."""
+    return answer.answer(question).model_dump_json()
+
+
+def ils_rate(currency: str) -> dict:
+    """Today's rate from ILS to `currency`, from the Frankfurter API.
+    Returns e.g. {"date": "2026-12-13", "base": "ILS", "quote": "USD", "rate": 0.30194}.
+    Raises ValueError with a message the agent can pass on to the customer."""
+    code = currency.strip().upper()
+    if len(code) != 3 or not code.isalpha():
+        raise ValueError(f"'{currency}' is not a 3-letter currency code like USD or EUR.")
+    try:
+        response = httpx.get(f"{config.FRANKFURTER_URL}/v2/rate/ils/{code.lower()}", timeout=10)
+    except httpx.HTTPError:
+        raise ValueError("The exchange-rate service can't be reached right now, so give the price in ₪ only.")
+    if response.status_code != 200:
+        raise ValueError(f"No exchange rate found for '{code}'. It may not be a supported currency.")
+    return response.json()
+
+
+@tool
+def check_inventory(product: str, currency: str = "") -> str:
     """Look up the current price (in ₪) and stock of products. Use this for any question about
     price, availability or stock. `product` can be a SKU (e.g. "SOF-001"), a product name or part
-    of one (e.g. "Oslo"), or a category (e.g. "sofa")."""
+    of one (e.g. "Oslo"), or a category (e.g. "sofa"). If the customer also wants the price in
+    another currency, set `currency` to its 3-letter code (e.g. "USD")."""
     matches = db.find_products(product)
     if not matches:
         return f"No product matches '{product}'. Try a shorter name, a category or a SKU."
-    return json.dumps(
-        [
-            {"sku": p["sku"], "name": p["name"], "price_ils": p["price_ils"], "stock": p["stock"],
-             "in_stock": p["stock"] > 0, "colors": p["colors"]}
-            for p in matches
-        ],
-        ensure_ascii=False,
-    )
+    products = [
+        {"sku": p["sku"], "name": p["name"], "price_ils": p["price_ils"], "stock": p["stock"],
+         "in_stock": p["stock"] > 0, "colors": p["colors"]}
+        for p in matches
+    ]
+    note = "Prices are in ₪."
+    if currency:
+        # Converting here, in the same call, is more reliable than hoping a small model makes a second call.
+        try:
+            data = ils_rate(currency)
+            for p in products:
+                p[f"price_{data['quote'].lower()}"] = round(p["price_ils"] * data["rate"], 2)
+            note += f" Converted at today's rate of {data['rate']} ({data['date']})."
+        except ValueError as error:
+            note += f" {error}"
+    return json.dumps(products, ensure_ascii=False) + "\n" + note
 
 
 @tool
 def convert_price(amount_ils: float, currency: str) -> str:
-    """Convert an amount in Israeli shekels (₪, ILS) to another currency at today's exchange rate.
-    Use this when a customer asks for a price in dollars, euros or another currency.
-    `currency` is a 3-letter code such as "USD", "EUR" or "GBP"."""
-    code = currency.strip().upper()
-    if len(code) != 3 or not code.isalpha():
-        return f"'{currency}' is not a 3-letter currency code like USD or EUR."
+    """Convert an amount in Israeli shekels (₪, ILS) to another currency at today's exchange rate,
+    for example an order total. `currency` is a 3-letter code such as "USD", "EUR" or "GBP"."""
     try:
-        response = httpx.get(f"{config.FRANKFURTER_URL}/v2/rate/ils/{code.lower()}", timeout=10)
-    except httpx.HTTPError:
-        return "The exchange-rate service can't be reached right now, so give the price in ₪ only."
-    if response.status_code != 200:
-        return f"No exchange rate found for '{code}'. It may not be a supported currency."
-    data = response.json()  # e.g. {"date": "2026-12-13", "base": "ILS", "quote": "USD", "rate": 0.30194}
+        data = ils_rate(currency)
+    except ValueError as error:
+        return str(error)
     converted = amount_ils * data["rate"]
-    return f"₪{amount_ils:,.2f} is about {converted:,.2f} {code} (rate {data['rate']}, {data['date']})."
-
+    return f"₪{amount_ils:,.2f} is about {converted:,.2f} {data['quote']} (rate {data['rate']}, {data['date']})."
 
 @tool(args_schema=OrderRequest)
-def place_order(customer_name: str, phone: str, address: str, items: list[OrderItem]) -> str:
+def place_order(
+    customer_name: str, phone: str, address: str, items: list[OrderItem], runtime: ToolRuntime
+) -> str:
     """Place an order and reserve the stock. Only call this after the customer has confirmed the
     products and quantities and has given their name, phone number and delivery address.
     Use check_inventory first to get the SKUs."""
+    # Guardrails in code, because a small model doesn't always follow the prompt:
+    # the details must come from the customer, and their latest message must be a "yes".
+    customer_said = [str(m.content) for m in runtime.state["messages"] if isinstance(m, HumanMessage)]
+    all_text = " ".join(customer_said)
+    phone_digits = re.sub(r"\D", "", phone)[-9:]  # last 9 digits, so "+972 50..." matches "050..."
+    if customer_name.lower() not in all_text.lower() or phone_digits not in re.sub(r"\D", "", all_text):
+        return "The order was NOT placed: the name and phone number must be ones the customer wrote. Ask for them."
+    if not YES.match(customer_said[-1]):
+        return ("The order was NOT placed yet: first repeat the whole order back to the customer and ask "
+                '"Shall I place the order?". Call place_order again only after they answer yes.')
+
     try:
         order = db.create_order(customer_name, phone, address, items)
     except ValueError as error:
