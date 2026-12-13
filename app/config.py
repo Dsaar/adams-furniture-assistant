@@ -18,3 +18,6 @@ QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "furniture_docs")
 
 # Chunks scoring below this cosine similarity are treated as "not relevant".
 SCORE_THRESHOLD = float(os.getenv("SCORE_THRESHOLD", "0.62"))
+
+# SQLite database for live data: prices, stock and orders.
+DB_FILE = Path(os.getenv("DB_FILE", BASE_DIR / "data" / "store.db"))
