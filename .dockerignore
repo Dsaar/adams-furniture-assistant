@@ -1,0 +1,6 @@
+.git
+.venv
+.env
+**/__pycache__
+**/*.db
+check_setup.py
