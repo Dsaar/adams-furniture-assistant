@@ -10,6 +10,8 @@ from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharac
 
 from app import config
 
+from qdrant_client import QdrantClient
+
 
 class NomicEmbeddings(OllamaEmbeddings):
     """nomic-embed-text expects a task prefix on every text; it retrieves noticeably better with them."""
@@ -75,6 +77,9 @@ def ingest() -> int:
     )
     return len(chunks)
 
+
+def collection_exists() -> bool:
+    return QdrantClient(url=config.QDRANT_URL).collection_exists(config.QDRANT_COLLECTION)
 
 def get_vector_store() -> QdrantVectorStore:
     return QdrantVectorStore.from_existing_collection(

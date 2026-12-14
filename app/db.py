@@ -89,7 +89,13 @@ def create_order(customer_name: str, phone: str, address: str, items: list) -> d
         )
     return {"order_id": cursor.lastrowid, "items": lines, "total_ils": total}
 
+def list_orders() -> list[dict]:
+    """All orders, newest first."""
+    with connect() as conn:
+        rows = conn.execute("SELECT * FROM orders ORDER BY id DESC").fetchall()
+    return [{**dict(row), "items": json.loads(row["items"])} for row in rows]
 
+    
 if __name__ == "__main__":
     # python -m app.db
     print(f"Database ready at {config.DB_FILE} with {init_db()} products.")

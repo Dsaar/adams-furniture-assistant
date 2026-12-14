@@ -28,3 +28,17 @@ class OrderRequest(BaseModel):
     phone: str = Field(pattern=r"^\+?[0-9][0-9 -]{7,18}$", description="The customer's phone number.")
     address: str = Field(min_length=5, description="Full delivery address, including the city.")
     items: list[OrderItem] = Field(min_length=1, description="The products and quantities to order.")
+
+
+
+class ChatRequest(BaseModel):
+    session_id: str = Field(min_length=1, max_length=100, description="Conversation ID; the bot uses the Telegram chat ID.")
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class ChatResponse(BaseModel):
+    reply: str
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
