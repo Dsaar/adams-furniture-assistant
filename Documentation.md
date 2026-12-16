@@ -11,7 +11,7 @@ Adam's Furniture is a fictional furniture store in Israel with showrooms in Tel 
 - take an order, reserve the stock and notify staff,
 - say "I don't know" when the documents don't cover a question, and pass the question to a person.
 
-One rule shaped the whole design: **text knowledge goes through RAG; exact facts that change (price, stock) go through tools.** A vector store is good at finding the paragraph that explains the return policy, but it is the wrong place for a number that changes with every order.
+One rule shaped the whole design: **text knowledge goes through RAG; exact facts that change (price, stock) always come live from the database, never from the vector store.** A vector store is good at finding the paragraph that explains the return policy, but it is the wrong place for a number that changes with every order.
 
 ## 2. Components
 
@@ -19,7 +19,7 @@ One rule shaped the whole design: **text knowledge goes through RAG; exact facts
 |---|---|---|
 | Settings | `app/config.py` | All settings in one place, each can be overridden by an environment variable, so the same code runs locally and in Docker. |
 | RAG pipeline | `app/rag.py` | Loads and chunks the documents, embeds them with `nomic-embed-text`, stores and searches them in Qdrant. |
-| Grounded answers | `app/answer.py` | LCEL chain: retrieve → prompt → LLM with structured output (`GroundedAnswer`). |
+| Grounded answers | `app/answer.py` | LCEL chain: retrieve → add live prices → prompt → LLM with structured output (`GroundedAnswer`) → grounding checks. |
 | Schemas | `app/schemas.py` | Pydantic models for structured output, tool arguments and the API. |
 | Database | `app/db.py` | SQLite with products (price, stock) and orders. |
 | Staff notifications | `app/notify.py` | Sends messages to the staff chat through the Telegram Bot API. |
@@ -53,7 +53,7 @@ sequenceDiagram
 ### Data
 
 - `data/docs/`: five Markdown documents: store info, shipping and delivery, returns and warranty, care guide, and FAQ.
-- `data/inventory.json`: 12 products. Each one also becomes a document in Qdrant (name, category, colors, materials, dimensions, description), so questions like "what is the Galil bed made of?" are answered by RAG. **Price and stock are left out of these documents on purpose**, so the vector store can never give an outdated price.
+- `data/inventory.json`: 12 products. Each one also becomes a document in Qdrant (name, category, colors, materials, dimensions, description), so questions like "what is the Galil bed made of?" are answered by RAG. **Price and stock are left out of these documents on purpose**, so the vector store can never give an outdated price. They are added from SQLite when the chunk is retrieved (see "Live price and stock" below).
 
 ### Chunking
 
@@ -81,23 +81,32 @@ Search returns up to 4 chunks with a similarity of at least **0.62**. The thresh
 
 0.62 sits between the lowest good question and the highest unanswerable one.
 
-### Grounding: two layers
+### Grounding: three layers
 
-A threshold alone is not enough. "Do you sell electric bikes?" matched the FAQ entry about gift cards with a score of **0.729**, higher than many good questions, because the two sentences have the same shape ("Do you sell/offer X?"). No threshold can separate that. So grounding has two layers:
+A threshold alone is not enough. "Do you sell electric bikes?" matched the FAQ entry about gift cards with a score of **0.729**, higher than many good questions, because the two sentences have the same shape ("Do you sell/offer X?"). No threshold can separate that. So grounding has three layers:
 
 1. **Threshold (no LLM call):** if no chunk reaches 0.62, the answer is a fixed "Sorry, I don't have that information" message. Clearly off-topic questions never reach the LLM, so it can't guess.
-2. **The LLM's own judgment:** the model fills in an `answered` field. The prompt tells it that a section answers the question only if it is about exactly what was asked, even if it is worded the same way. If `answered` is false, the same fixed message is returned.
+2. **The LLM's own judgment:** the model fills in an `answered` field. The prompt tells it that a section answers the question only if it is about exactly what was asked, even if it is worded the same way, and that a product with no section of its own is not answered. If `answered` is false, the same fixed message is returned.
+3. **A sources check in code:** the cited `sources` are filtered against the headings that were actually retrieved, so the model can't cite a section it never saw. If no cited source is left, the answer is not grounded and the fixed message is returned.
+
+Layer 3 came from a Telegram test after the first version was finished. "Do you have a kitchen set?" got the reply "Yes, we do have kitchen sets available in our showrooms", and the store sells no kitchen sets. The agent's trace showed that the agent had passed the tool's answer on faithfully: the RAG chain itself had returned `answered: true` with `sources: []`. The model claimed an answer while citing nothing. Layer 2 trusts the model's own judgment; layer 3 checks that judgment against what was retrieved.
 
 A clear "no" from the documents counts as an answer. This distinction mattered in testing:
 
 | Question | Result |
 |---|---|
 | Do you sell electric bikes? | Don't know (layer 2) |
+| Do you have a kitchen set? | Don't know (was a hallucinated "yes" before layer 3 and the product rule) |
 | Do you sell gift cards? | Clear no, from the FAQ |
 | Do you ship to Germany? | "We don't ship internationally" |
 | What is the CEO's salary? | Don't know (layer 1, no LLM call) |
+| How much does delivery to Eilat cost? | ₪399, citing the delivery fees section |
 
-Finally, the cited `sources` are filtered against the headings that were actually retrieved, so the model can't cite a section it never saw.
+### Live price and stock
+
+When a retrieved chunk is a product, `format_context` reads that product's current price and stock from SQLite and adds them to the context ("Current price: ₪3,290. Stock: 5 in stock."). The data is read at question time, so it is never out of date, and the vector store still holds no prices.
+
+Before this, the RAG context had no prices at all, and "What are the cheapest beds available?" got an invented reason: the Galil frame and the mattress were "the cheapest because both have no additional assembly costs". With live prices, the answer uses real numbers. It is still not perfect: the model called the Dream mattress (₪2,490) the cheapest bed, while the only bed frame is the Galil at ₪3,290 (see Known limitations).
 
 ## 4. Agent and tools
 
@@ -105,7 +114,7 @@ The agent is LangChain's `create_agent` with `qwen2.5:7b` (temperature 0) runnin
 
 | Tool | What it does | Talks to |
 |---|---|---|
-| `search_store_knowledge` | Answers store questions with the grounded RAG chain and returns the `GroundedAnswer` JSON. | Qdrant, Ollama |
+| `search_store_knowledge` | Answers store questions with the grounded RAG chain and returns the `GroundedAnswer` JSON. | Qdrant, Ollama, SQLite (live prices) |
 | `check_inventory` | Live price and stock by SKU, name or category. Optional `currency` argument converts the price in the same call. | SQLite, Frankfurter API |
 | `convert_price` | Converts any ₪ amount (for example an order total) at today's rate. | **Frankfurter API** (external) |
 | `place_order` | Validates the order, reserves the stock in one transaction, saves it and notifies staff. | SQLite, **Telegram Bot API** (external) |
@@ -200,7 +209,8 @@ An order is one SQLite transaction. The stock check is inside the update (`UPDAT
 
 - **Every layer can be run on its own** from the command line: `python -m app.rag search` shows similarity scores, `python -m app.answer` shows the grounded JSON, and `python -m app.agent` prints every tool call and result. Most findings above came from these traces.
 - **Safe order tests:** `DB_FILE=/tmp/test_store.db` sends a run to a throwaway database, so real stock isn't touched.
-- **A fixed set of test questions** checks the grounding: electric bikes, gift cards, Germany and CEO salary cover both layers and the "clear no" case.
+- **A fixed set of test questions** checks the grounding: electric bikes, kitchen set, gift cards, Germany, CEO salary, Eilat delivery, and two bed questions. They cover all three layers, the "clear no" case and live prices. They are run in one command, also inside the container: `docker compose exec api python -m app.answer "question 1" "question 2" ...`.
+- **Real conversations find what fixed tests miss.** The kitchen-set hallucination was found by reading a normal Telegram chat against the inventory, then reproduced with the agent's trace (`docker compose exec api python -m app.agent`), which showed which layer had failed.
 - **The bot was tested end to end** in Telegram, locally (answers, currency conversion, `/start`, the API being down) and in Docker.
 
 ## 10. Known limitations and future work
@@ -212,5 +222,6 @@ An order is one SQLite transaction. The stock check is inside the update (`UPDAT
 | English only. | A multilingual embedding model and prompt (the customers are in Israel, so Hebrew first). |
 | The 7B model sometimes adds harmless words ("at the moment") or drops something the prompt asked for (for example the ₪ price next to a converted price). | A larger model, or more formatting done in code. |
 | Order totals don't include delivery and assembly fees. | A fee calculator from the shipping rules. |
-| Word-based product search. | SQLite FTS5 or vector search over products. |
+| Product-listing questions ("do you have any beds?", "cheapest beds?") often go to the knowledge tool instead of `check_inventory`, and the 7B model can mislabel products: it called the mattress the cheapest bed, and answered "do you have beds?" with a plain yes. | Send listing and price questions to `check_inventory` in code, or use a larger model. |
+| Word-based product search, with prefix matching: "bed" also matches the category "bedroom", so it returns the wardrobe and the mattress too. | Match categories exactly; SQLite FTS5 or vector search over products for a real catalog. |
 | Knowledge questions take 3 LLM calls (agent, grounded answer, agent's reply), which is slow on a laptop. | Grounding was chosen over speed. A GPU server or a faster model would cut the wait. |

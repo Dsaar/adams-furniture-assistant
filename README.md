@@ -47,6 +47,7 @@ flowchart LR
     tools -->|search_store_knowledge| rag
     rag -->|similarity search| qdrant
     rag -->|embeddings, LLM| ollama
+    rag -->|live price, stock| sqlite
     tools -->|check_inventory, place_order| sqlite
     tools -->|convert_price, check_inventory| fx
     tools -->|place_order, escalate_to_staff| tg
@@ -54,7 +55,7 @@ flowchart LR
 ```
 
 - **Text knowledge** (hours, delivery, returns, warranty, product descriptions) is answered with RAG over `data/docs/*.md` and the product catalog.
-- **Exact facts that change** (price, stock) come from SQLite through a tool, never from the vector store.
+- **Exact facts that change** (price, stock) are read live from SQLite, never from the vector store: by the `check_inventory` tool, and by the RAG chain when it retrieves a product.
 - The **bot** is a thin client: it forwards each message to `POST /chat` with the Telegram chat ID as the session ID, so each chat has its own conversation memory.
 - **Ollama runs on the host**, not in Compose, so it can use the Mac's GPU. The containers reach it at `host.docker.internal`.
 
