@@ -10,8 +10,12 @@ from langchain_core.messages import HumanMessage
 from app import answer, config, db, notify
 from app.schemas import OrderItem, OrderRequest
 
-# A customer message that starts with one of these counts as a "yes" to placing the order.
-YES = re.compile(r"^\W*(yes|yeah|yep|sure|ok|okay|confirm|correct|go ahead|please do|כן)\b", re.IGNORECASE)
+# The whole message must be a short "yes": "Ok wait, don't order yet" is not one.
+YES = re.compile(
+    r"\W*(yes|yeah|yep|sure|ok|okay|confirm|confirmed|correct|go ahead|please do|כן)"
+    r"(\W+(yes|please|thanks|thank you|go ahead|do it|confirm|place it|place the order))*\W*",
+    re.IGNORECASE,
+)
 
 
 @tool
@@ -86,13 +90,16 @@ def place_order(
     products and quantities and has given their name, phone number and delivery address.
     Use check_inventory first to get the SKUs."""
     # Guardrails in code, because a small model doesn't always follow the prompt:
-    # the details must come from the customer, and their latest message must be a "yes".
-    customer_said = [str(m.content) for m in runtime.state["messages"] if isinstance(m, HumanMessage)]
+    # the details must come from the customer, and they must answer "yes" to the order question.
+    messages = runtime.state["messages"]
+    customer_said = [str(m.content) for m in messages if isinstance(m, HumanMessage)]
+    last_human = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
+    question = str(messages[last_human - 1].content) if last_human else ""  # what the customer is replying to
     all_text = " ".join(customer_said)
     phone_digits = re.sub(r"\D", "", phone)[-9:]  # last 9 digits, so "+972 50..." matches "050..."
     if customer_name.lower() not in all_text.lower() or phone_digits not in re.sub(r"\D", "", all_text):
         return "The order was NOT placed: the name and phone number must be ones the customer wrote. Ask for them."
-    if not YES.match(customer_said[-1]):
+    if "place the order" not in question.lower() or not YES.fullmatch(customer_said[-1]):
         return ("The order was NOT placed yet: first repeat the whole order back to the customer and ask "
                 '"Shall I place the order?". Call place_order again only after they answer yes.')
 
