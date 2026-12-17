@@ -3,4 +3,4 @@
 .env
 **/__pycache__
 **/*.db
-check_setup.py
+**/.DS_Store
