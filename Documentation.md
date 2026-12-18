@@ -61,7 +61,7 @@ Documents are split by their Markdown headings first (`MarkdownHeaderTextSplitte
 
 The FAQ was first written with bold questions, which split badly. It was rewritten with one `##` heading per question, so each question and its answer form exactly one chunk.
 
-The result is 36 document chunks plus 12 product documents.
+The result is 24 document chunks (FAQ 6, delivery 5, store info 5, care guide 4, returns and warranty 4) plus 12 product documents, 36 in total. `POST /ingest` returns this total.
 
 ### Embeddings and storage
 
