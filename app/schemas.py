@@ -20,6 +20,16 @@ class OrderItem(BaseModel):
     sku: str = Field(description="Product SKU, e.g. SOF-001.")
     qty: int = Field(gt=0, le=20, description="Number of units.")
 
+class DraftItem(BaseModel):
+    product: str = Field(description="The product's SKU (e.g. CHR-001) or its name (e.g. Jaffa Dining Chair).")
+    qty: int = Field(description="The number of units the customer asked for, even if it looks like too many.")
+
+
+class OrderDraft(BaseModel):
+    """The products and quantities the customer wants. Checking a draft orders nothing."""
+
+    items: list[DraftItem] = Field(min_length=1, description="The products and quantities to check.")    
+
 
 class OrderRequest(BaseModel):
     """A customer's order. Every field must come from the customer; never make one up."""

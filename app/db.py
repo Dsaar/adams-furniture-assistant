@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import contextmanager
 
 from app import config
+from app.schemas import OrderItem
 
 
 @contextmanager
@@ -62,6 +63,31 @@ def find_products(query: str) -> list[dict]:
     if words and best == 0:
         return []
     return [{**dict(row), "colors": json.loads(row["colors"])} for row in rows if score(row) == best]
+
+def check_order(items: list[tuple[str, int]]) -> tuple[list[dict], int, list[str]]:
+    """Check (product, qty) pairs against the live prices and stock, without changing anything.
+    `product` is a SKU or a name. Returns (lines, total in ₪, problems); the order is valid only
+    if problems is empty."""
+    lines, problems = [], []
+    for product, qty in items:
+        matches = find_products(product)
+        if len(matches) != 1:
+            problems.append(f"'{product}' doesn't match exactly one product: ask the customer which one they mean.")
+            continue
+        p = matches[0]
+        try:
+            OrderItem(sku=p["sku"], qty=qty)  # the same 1–20 rule that place_order uses
+        except ValueError:  # pydantic's ValidationError is a ValueError
+            problems.append(f"{qty} x {p['name']}: one order can have 1 to 20 of each product.")
+            continue
+        if p["stock"] == 0:
+            problems.append(f"{p['name']} is out of stock.")
+        elif p["stock"] < qty:
+            problems.append(f"Only {p['stock']} x {p['name']} in stock, {qty} requested.")
+        else:
+            lines.append({"sku": p["sku"], "name": p["name"], "qty": qty, "price_ils": p["price_ils"]})
+    total = sum(line["qty"] * line["price_ils"] for line in lines)
+    return lines, total, problems
 
 
 def create_order(customer_name: str, phone: str, address: str, items: list) -> dict:
