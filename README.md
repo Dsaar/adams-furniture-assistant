@@ -7,8 +7,8 @@ Built with LangChain, a local LLM through Ollama, Qdrant, FastAPI and Docker Com
 | Requirement | Where |
 |---|---|
 | RAG pipeline (chunking, embeddings, Qdrant, grounded answers, "I don't know") | `app/rag.py`, `app/answer.py` |
-| LangChain agent with 5 tools, 2 of them calling external APIs (Frankfurter, Telegram) | `app/agent.py`, `app/tools.py` |
-| Structured output with Pydantic | `app/schemas.py` (`GroundedAnswer`, `OrderRequest`) |
+| LangChain agent with 6 tools, 4 of them calling external APIs (Frankfurter, Telegram) | `app/agent.py`, `app/tools.py` |
+| Structured output with Pydantic | `app/schemas.py` (`GroundedAnswer`, `OrderDraft`, `OrderRequest`) |
 | External integration, end to end | Telegram: customer bot (`app/bot.py`) and staff notifications (`app/notify.py`) |
 | FastAPI backend | `app/main.py` |
 | Docker Compose | `Dockerfile`, `docker-compose.yml` |
@@ -28,7 +28,7 @@ flowchart LR
         bot["bot<br/>app/bot.py"]
         subgraph apisvc["api: FastAPI, app/main.py"]
             agent["LangChain agent<br/>app/agent.py"]
-            tools["5 tools<br/>app/tools.py"]
+            tools["6 tools<br/>app/tools.py"]
             rag["Grounded RAG chain<br/>app/answer.py, app/rag.py"]
         end
         qdrant[("Qdrant<br/>vector store")]
@@ -48,7 +48,7 @@ flowchart LR
     rag -->|similarity search| qdrant
     rag -->|embeddings, LLM| ollama
     rag -->|live price, stock| sqlite
-    tools -->|check_inventory, place_order| sqlite
+    tools -->|check_inventory, prepare_order, place_order| sqlite
     tools -->|convert_price, check_inventory| fx
     tools -->|place_order, escalate_to_staff| tg
     tg --> staff
@@ -69,7 +69,7 @@ app/
   schemas.py    Pydantic schemas
   db.py         SQLite: products, stock, orders
   notify.py     messages to the staff chat on Telegram
-  tools.py      the agent's 5 tools
+  tools.py      the agent's 6 tools
   agent.py      the LangChain agent with memory per conversation
   main.py       FastAPI app
   bot.py        Telegram bot
@@ -164,7 +164,7 @@ On later days, start Qdrant again with `docker start qdrant` and make sure Ollam
 | What are your opening hours? | Answer from the store documents. |
 | How much is the Oslo sofa in USD? | Live price from the database, converted at today's rate. |
 | Do you sell electric bikes? | "I don't have that information", with an offer to pass the question to staff. |
-| I'd like to order 2 Jaffa dining chairs | The assistant asks for name, phone and address, repeats the order and asks for confirmation. After "yes" it places the order and the staff chat gets a message. |
+| I'd like to order 2 Jaffa dining chairs | The assistant checks the order (prices, stock, total), asks for name, phone and address, repeats the order and asks for confirmation. After "yes" it places the order and the staff chat gets a message. |
 
 Replies from a local 7B model take roughly 10 to 60 seconds. The bot shows "typing…" meanwhile.
 

@@ -23,7 +23,7 @@ One rule shaped the whole design: **text knowledge goes through RAG; exact facts
 | Schemas | `app/schemas.py` | Pydantic models for structured output, tool arguments and the API. |
 | Database | `app/db.py` | SQLite with products (price, stock) and orders. |
 | Staff notifications | `app/notify.py` | Sends messages to the staff chat through the Telegram Bot API. |
-| Tools | `app/tools.py` | The 5 tools the agent can call. |
+| Tools | `app/tools.py` | The 6 tools the agent can call. |
 | Agent | `app/agent.py` | LangChain `create_agent` with `qwen2.5:7b`, memory per conversation and a step limit. |
 | Backend | `app/main.py` | FastAPI app: chat, RAG-only questions, ingest, products, orders. |
 | Telegram bot | `app/bot.py` | Forwards customer messages to the API and sends back the replies. |
@@ -117,7 +117,8 @@ The agent is LangChain's `create_agent` with `qwen2.5:7b` (temperature 0) runnin
 | `search_store_knowledge` | Answers store questions with the grounded RAG chain and returns the `GroundedAnswer` JSON. | Qdrant, Ollama, SQLite (live prices) |
 | `check_inventory` | Live price and stock by SKU, name or category. Optional `currency` argument converts the price in the same call. | SQLite, Frankfurter API |
 | `convert_price` | Converts any ₪ amount (for example an order total) at today's rate. | **Frankfurter API** (external) |
-| `place_order` | Validates the order, reserves the stock in one transaction, saves it and notifies staff. | SQLite, **Telegram Bot API** (external) |
+| `prepare_order` | Checks the products and quantities against live stock and the 1–20 limit, and returns the order summary with the total, worked out in code. Orders nothing. | SQLite |
+| `place_order` | Checks the confirmation (see below), reserves the stock in one transaction, saves the order and notifies staff. | SQLite, **Telegram Bot API** (external) |
 | `escalate_to_staff` | Sends a customer's question or complaint to the staff chat. | **Telegram Bot API** (external) |
 
 **Frankfurter** (`https://api.frankfurter.dev`) is a free exchange-rate API that needs no key: `GET /v2/rate/ils/usd` returns the rate and its date.
@@ -128,10 +129,15 @@ The agent is LangChain's `create_agent` with `qwen2.5:7b` (temperature 0) runnin
 
 ### Rules that matter are enforced in code
 
-qwen 7B ignored "ask for confirmation before placing the order" twice in testing: it placed the order as soon as the customer gave their details. Prompts alone can't guarantee that, so `place_order` checks the conversation itself (through LangChain's `ToolRuntime`) before it does anything:
+qwen 7B ignored "ask for confirmation before placing the order" twice in testing: it placed the order as soon as the customer gave their details. It also added up totals wrongly, and once told a customer their order was placed, with an order number, without ever calling `place_order`. Prompts alone can't prevent this, so the order flow is split in two tools and checked in code.
+
+`prepare_order` does the arithmetic and the stock check from the database and returns a fixed summary that the model must copy. `place_order` then checks the conversation itself (through LangChain's `ToolRuntime`) before it does anything:
 
 - the customer's **latest message must be a yes** (yes, ok, sure, confirm, go ahead, כן, …), otherwise the tool tells the model to repeat the order and ask "Shall I place the order?";
-- the **name and phone number must appear in what the customer typed** (the phone is compared on its last 9 digits, so `+972 50…` matches `050…`), so the model can't invent them.
+- the **name and phone number must appear in what the customer typed** (the phone is compared on its last 9 digits, so `+972 50…` matches `050…`), so the model can't invent them;
+- the **correct total must have been shown to the customer** in a reply written after the latest `prepare_order` call, so the customer never says yes to a miscalculated total.
+
+After the agent replies, `correct_false_order_claim` in `app/agent.py` checks the reply: if it says an order was placed (or gives an order number) but `place_order` never returned one, the reply is replaced with "your order has NOT been placed yet", the order summary and the question again, and the false message is removed from the conversation memory.
 
 After these checks were added, the trace showed the model reading the refusal, asking properly, and calling the tool again after the customer's yes.
 
@@ -148,6 +154,7 @@ At first, a question like "how much is the Oslo sofa in USD?" got one `check_inv
 | Schema | Used for |
 |---|---|
 | `GroundedAnswer` (`answer`, `sources`, `answered`) | The RAG chain's output, through `with_structured_output`. It is also returned by `POST /ask` and by the `search_store_knowledge` tool. |
+| `OrderDraft` with a list of `DraftItem` | The argument schema of `prepare_order`: products by SKU or name, and quantities. |
 | `OrderRequest` with a list of `OrderItem` | The argument schema of `place_order`. Pydantic checks the phone format, quantity 1–20 and at least one item **before any code runs**. Invalid arguments go back to the model as a tool error, and it fixes them. |
 | `ChatRequest`, `ChatResponse`, `AskRequest` | FastAPI request and response bodies (with length limits). |
 
